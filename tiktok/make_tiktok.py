@@ -2,8 +2,8 @@
 
 Video: football clip screen recording (YouTube player area only, scoreboard logo removed),
 reframed to 9:16 with a panning crop that follows the play over a blurred background.
-Audio: "Who's got the best celly?" at the start, silence until the jump, then the
-'SKEEYEE' vocal + 808 hit land exactly on the jump (with a zoom punch) and the beat rides out.
+Audio: "Who's got the best celly?" at the start -> beat drop, beat plays, cuts out right before
+the jump, 'SKEEYEE' on its own exactly on the jump (with a zoom punch), then the beat comes back.
 
 Usage: python3 make_tiktok.py <video_clip.mp4> <audio_clip.mp4> <out.mp4>
 """
@@ -48,26 +48,34 @@ LOOP_A, LOOP_B = 7.115, 11.095
 loop = seg(src, LOOP_A, LOOP_B)
 L = len(loop)
 jump_i = int(JUMP_T * SR)
-idx = (np.arange(n_out) - jump_i) % L   # 808 hit lands exactly on the jump
-beat = loop[idx]
-
-# Audio is silent until the jump, then the beat comes in on the 808 hit
-t = np.arange(n_out) / SR
-beat = beat * (t >= JUMP_T)[:, None]
-mix = beat * 0.9
-
-# Intro: "Who's got the best celly?" (4.08s -> 5.44s in the sound clip) right at the start
-intro = seg(src, 4.08, 5.44).copy()
 fade = int(0.02 * SR)
+mix = np.zeros((n_out, 2), np.float32)
+
+# 1) "Who's got the best celly?" (4.08s -> 5.44s in the sound clip) right at the start
+intro = seg(src, 4.08, 5.44).copy()
 intro[-fade:] *= np.linspace(1, 0, fade)[:, None]
 i0 = int(0.15 * SR)
 mix[i0:i0 + len(intro)] += intro * 1.4
 
-# "SKEEYEE" vocal (2.78s -> 3.72s in the sound clip) on the jump
+# 2) beat drops straight after the line
+drop_i = i0 + len(intro) + int(0.15 * SR)
+
+# 3) beat plays from the drop, then cuts out just before the jump
+n = jump_i - drop_i
+pre = loop[np.arange(n) % L] * 0.8
+t = np.arange(n) / SR
+cut0, cut1 = n / SR - 0.5, n / SR - 0.15
+g = np.clip((cut1 - t) / (cut1 - cut0), 0, 1)
+mix[drop_i:jump_i] += pre * g[:, None]
+
+# 4) on the jump: "SKEEYEE" (2.78s -> 3.72s in the sound clip) ON ITS OWN, loud,
+#    starting just as he leaves the ground; the beat slams back in when it ends
 vocal = seg(src, 2.78, 3.72).copy()
 vocal[-fade:] *= np.linspace(1, 0, fade)[:, None]
-v0 = jump_i - int(0.02 * SR)
-mix[v0:v0 + len(vocal)] += vocal * 1.4
+v0 = jump_i - int(0.05 * SR)
+mix[v0:v0 + len(vocal)] += vocal * 2.0
+back_i = v0 + len(vocal)
+mix[back_i:] += loop[np.arange(n_out - back_i) % L] * 0.8
 
 # Fade in/out, soft-limit
 fi, fo = int(0.05 * SR), int(0.5 * SR)
