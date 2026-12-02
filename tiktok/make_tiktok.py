@@ -2,8 +2,8 @@
 
 Video: football clip screen recording (YouTube player area only, scoreboard logo removed),
 reframed to 9:16 with a panning crop that follows the play over a blurred background.
-Audio: 'Skeeyee' beat looped underneath, beat drops out right before the jump,
-then the 'SKEEYEE' vocal + 808 hit land exactly on the jump with a zoom punch.
+Audio: "Who's got the best celly?" at the start, silence until the jump, then the
+'SKEEYEE' vocal + 808 hit land exactly on the jump (with a zoom punch) and the beat rides out.
 
 Usage: python3 make_tiktok.py <video_clip.mp4> <audio_clip.mp4> <out.mp4>
 """
@@ -51,20 +51,22 @@ jump_i = int(JUMP_T * SR)
 idx = (np.arange(n_out) - jump_i) % L   # 808 hit lands exactly on the jump
 beat = loop[idx]
 
-# Beat drops out right before the jump (tension), slams back on the jump
+# Audio is silent until the jump, then the beat comes in on the 808 hit
 t = np.arange(n_out) / SR
-gain = np.ones(n_out)
-duck0, duck1 = JUMP_T - 0.45, JUMP_T - 0.12
-gain[(t >= duck0) & (t < duck1)] = np.linspace(1, 0.0, ((t >= duck0) & (t < duck1)).sum())
-gain[(t >= duck1) & (t < JUMP_T)] = 0.0
-beat = beat * gain[:, None]
+beat = beat * (t >= JUMP_T)[:, None]
+mix = beat * 0.9
+
+# Intro: "Who's got the best celly?" (4.08s -> 5.44s in the sound clip) right at the start
+intro = seg(src, 4.08, 5.44).copy()
+fade = int(0.02 * SR)
+intro[-fade:] *= np.linspace(1, 0, fade)[:, None]
+i0 = int(0.15 * SR)
+mix[i0:i0 + len(intro)] += intro * 1.4
 
 # "SKEEYEE" vocal (2.78s -> 3.72s in the sound clip) on the jump
 vocal = seg(src, 2.78, 3.72).copy()
-fade = int(0.02 * SR)
 vocal[-fade:] *= np.linspace(1, 0, fade)[:, None]
 v0 = jump_i - int(0.02 * SR)
-mix = beat * 0.9
 mix[v0:v0 + len(vocal)] += vocal * 1.4
 
 # Fade in/out, soft-limit
